@@ -39,7 +39,7 @@
  */
 
 import { crypto } from "@std/crypto/crypto";
-import { type Verb, verbName } from "./wire.ts";
+import { Verb, verbName } from "./wire.ts";
 import type { ActionSpecModel, ArgSpec, InputGroup } from "./serve.ts";
 
 /** The prefix of every match IRI: `urn:ikigai:match:{verb}:{pattern}`. */
@@ -339,7 +339,8 @@ function canonicalInput(input: ArgSpec): CanonicalInput {
  * construct v1 cannot carry (an input's `needs`, `list`, value notes,
  * examples or empty enumeration, a group, an open or envelope argument set,
  * `output_from`, stated failure classes, existence sensitivity, a body reader,
- * an input a named request fixes, or resend safety) is digested under `ikigai:contract:v2` instead (core's
+ * an input a named request fixes, resend safety, or a Source's append-only
+ * history) is digested under `ikigai:contract:v2` instead (core's
  * `contract_id_v2`; the byte layout is in core's `tests/vectors/README.md`);
  * every other contract keeps its v1 digest, so no existing IRI moves.
  */
@@ -369,7 +370,8 @@ export function contractId(endpointId: string, spec: ActionSpecModel): string {
 
 /** Whether a contract uses a construct only the v2 form carries (core's `uses_v2`). */
 function usesV2(spec: ActionSpecModel): boolean {
-  return spec.resend != null || spec.existenceSensitive === true ||
+  return appendOnly(spec) || spec.resend != null ||
+    spec.existenceSensitive === true ||
     spec.failures !== undefined ||
     (spec.groups?.length ?? 0) > 0 ||
     spec.arguments !== undefined ||
@@ -379,6 +381,15 @@ function usesV2(spec: ActionSpecModel): boolean {
       i.examples.length > 0 || (i.enumerated && i.oneOf.length === 0) ||
       i.readsBody || i.fixed !== null
     );
+}
+
+/**
+ * Whether a contract declares append-only history (core 0.5.6, ledger
+ * #4589): only a Source can, so the flag on any other verb is ignored, as
+ * core's `contract_id` ignores it.
+ */
+function appendOnly(spec: ActionSpecModel): boolean {
+  return spec.verb === Verb.Source && spec.appendOnly === true;
 }
 
 /** One input in the v2 form: v1's fields, then the input-level additions. */
@@ -477,6 +488,10 @@ function contractIdV2(endpointId: string, spec: ActionSpecModel): string {
     h.u8(spec.resend === "safe" ? 0 : spec.resend === "unsafe" ? 2 : 1);
     if (typeof spec.resend === "object") h.str(spec.resend.key);
   }
+  // Core's byte 6 (a resend window) is not modeled here. Append-only history
+  // is byte 7, only on a Source that declares it, so every other contract
+  // keeps its IRI.
+  if (appendOnly(spec)) h.u8(7);
   return `b3:${h.digestHex()}`;
 }
 

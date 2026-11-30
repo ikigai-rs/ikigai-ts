@@ -101,6 +101,7 @@ function actionSpecs(d: DescriptionModel): ActionSpecModel[] {
       outputFrom: d.outputFrom,
       failures: d.failures,
       existenceSensitive: d.existenceSensitive,
+      appendOnly: verb === Verb.Source && d.appendOnly === true,
     }
   );
 }
@@ -520,4 +521,95 @@ Deno.test("unsafe resend is carried through the public API and refused on reads"
   assertThrows(() =>
     family("urn:read").exists({ resend: "unsafe" }, () => true)
   );
+});
+
+Deno.test("append-only Source history: the public API builds core's vector doors", () => {
+  const vector = (name: string) => VECTORS.doors.find((d) => d.name === name)!;
+  const flat = endpoint("urn:core:history:flat", {
+    id: "history",
+    title: "History",
+    summary: "Read retained history",
+    output: "text/turtle",
+    appendOnly: true,
+  }, () => "");
+  const expected = vector("core/append-only-flat");
+  assertEquals(flat.descriptionJson(), expected.description);
+  assertStrictEquals(flat.descriptionTurtle(), expected.turtle);
+  assertStrictEquals(
+    flat.descriptionText(),
+    "history — History\nRead retained history\nverbs: Source, Meta\n" +
+      "source history: append-only\noutputs: text/turtle\n",
+  );
+
+  const perAction = family("urn:core:history:action", {
+    id: "history",
+    title: "History",
+    summary: "Read retained history",
+  }).source({ output: "text/turtle", appendOnly: true }, () => "");
+  const action = vector("core/append-only-action");
+  // A family keeps its outputs on its actions, not flat, so only the action
+  // node is core's: the same contract IRI, stating the term.
+  const iri = action.actions[0].contract;
+  assert(
+    perAction.descriptionTurtle().includes(
+      `<${iri}> a ik:Action ;\n    ik:verb "Source" ;\n    ik:output "text/turtle" ;\n    ik:sourceAppendOnly true .`,
+    ),
+  );
+  assertStrictEquals(
+    (perAction.descriptionJson()["actions"] as Json[])[0]["append_only"],
+    true,
+  );
+  assert(perAction.descriptionText().includes("source history: append-only\n"));
+});
+
+Deno.test("append-only is Source-only and absent or false keeps the contract IRI", () => {
+  const base: ActionSpecModel = {
+    verb: Verb.Source,
+    summary: "",
+    inputs: [],
+    outputs: [],
+    requires: [],
+  };
+  const vector = VECTORS.contracts.find((c) =>
+    c.name === "append-only-source"
+  )!;
+  assertStrictEquals(
+    contractIri("history", { ...base, appendOnly: true }),
+    vector.contract,
+  );
+  assertStrictEquals(
+    contractId("history", { ...base, appendOnly: false }),
+    contractId("history", base),
+  );
+  assertNotEquals(
+    contractId("history", { ...base, appendOnly: true }),
+    contractId("history", base),
+  );
+  // A non-Source verb never carries it: not in its digest, nor its Turtle.
+  for (const verb of [Verb.Sink, Verb.Exists, Verb.Delete]) {
+    assertStrictEquals(
+      contractId("history", { ...base, verb, appendOnly: true }),
+      contractId("history", { ...base, verb }),
+    );
+  }
+  const door = new VectorDoor({
+    id: "history",
+    title: "",
+    summary: "",
+    verbs: ["Source", "Sink", "Meta"],
+    inputs: [],
+    outputs: ["text/plain"],
+    append_only: true,
+  });
+  const turtle = door.descriptionTurtle();
+  assertStrictEquals(turtle.split("ik:sourceAppendOnly true").length, 2);
+  assertMatch(
+    turtle,
+    /:source:b3:[0-9a-f]{64}> a ik:Action ;\n {4}ik:verb "Source" ;\n {4}ik:output "text\/plain" ;\n {4}ik:sourceAppendOnly true \./,
+  );
+  // Undeclared, nothing is said in any face.
+  const plain = endpoint("urn:plain", {}, () => "");
+  assert(!("append_only" in plain.descriptionJson()));
+  assert(!plain.descriptionTurtle().includes("sourceAppendOnly"));
+  assert(!plain.descriptionText().includes("append-only"));
 });

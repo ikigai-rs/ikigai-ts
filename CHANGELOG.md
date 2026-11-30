@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — append-only Source history (ledger #4596)
+
+- Sync the shared contract vectors verbatim with ikigai-core main (8046b30, core
+  0.5.6), adding `core/append-only-flat`, `core/append-only-action` and the
+  `append-only-source` contract.
+- A Source may declare `appendOnly: true` (`endpoint` options, or a family's
+  `source` options): every fact it has exposed stays available and unchanged for
+  the contract's lifetime, corrections being new facts. Meta states
+  `ik:sourceAppendOnly true` on that action, the JSON face `append_only`, and
+  the text face `source history: append-only`. A non-Source verb never carries
+  it. Absent or false means not established.
+- Nothing persisted changes: a description that does not declare it keeps its
+  contract IRI; one that does is digested under the v2 form with tail byte 7.
+
 ## 0.2.1 — caller capability in served handlers (ledger #4392)
 
 - Serve handlers and explicit Exists handlers receive a read-only `Caller` as

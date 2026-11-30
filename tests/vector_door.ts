@@ -66,8 +66,10 @@ function constructs(
   | "outputFrom"
   | "failures"
   | "existenceSensitive"
+  | "appendOnly"
 > {
   const out: {
+    appendOnly?: boolean;
     failures?: FailureClass[];
     existenceSensitive?: boolean;
     groups?: InputGroup[];
@@ -77,6 +79,7 @@ function constructs(
   if ("existence_sensitive" in json) {
     out.existenceSensitive = json["existence_sensitive"] as boolean;
   }
+  if ("append_only" in json) out.appendOnly = json["append_only"] as boolean;
   if ("groups" in json) out.groups = json["groups"] as InputGroup[];
   if ("arguments" in json) out.arguments = json["arguments"] as ArgumentSet;
   if ("output_from" in json) out.outputFrom = json["output_from"] as OutputFrom;
