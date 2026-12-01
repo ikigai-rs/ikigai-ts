@@ -532,6 +532,13 @@ export interface ActionSpecModel {
   readonly existenceSensitive?: boolean;
   /** Resend safety, only when explicitly declared (core 0.3.4). */
   readonly resend?: Resend | null;
+  /**
+   * Whether this Source keeps every fact it has exposed, unchanged, for the
+   * contract's lifetime, corrections being new facts (core 0.5.6). Absent
+   * or false means not established, not "known mutable". Only a Source
+   * carries it: on any other verb it is ignored.
+   */
+  readonly appendOnly?: boolean;
 }
 
 /** `ikigai_core::Description`, the fields this peer emits. */
@@ -565,6 +572,11 @@ export interface DescriptionModel {
   readonly failures?: readonly FailureClass[];
   /** Whether this contract protects resource existence; false when absent (core 0.2.2). */
   readonly existenceSensitive?: boolean;
+  /**
+   * The flat form's append-only Source history; see
+   * {@linkcode ActionSpecModel.appendOnly}. Explicit actions replace it.
+   */
+  readonly appendOnly?: boolean;
 }
 
 /**
@@ -584,6 +596,7 @@ function actionSpecs(d: DescriptionModel): ActionSpecModel[] {
       outputFrom: d.outputFrom,
       failures: d.failures,
       existenceSensitive: d.existenceSensitive,
+      appendOnly: verb === Verb.Source && d.appendOnly === true,
     }
   );
 }
@@ -718,9 +731,11 @@ function constructsJson(
     | "failures"
     | "existenceSensitive"
     | "resend"
+    | "appendOnly"
   >,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  if (c.appendOnly) out["append_only"] = true;
   if (c.resend != null) {
     out["resend"] = typeof c.resend === "string" ? c.resend : { ...c.resend };
   }
@@ -782,6 +797,11 @@ function descriptionText(d: DescriptionModel): string {
   let s = `${d.id} — ${d.title}\n`;
   if (d.summary) s += `${d.summary}\n`;
   if (d.verbs.length > 0) s += `verbs: ${d.verbs.map(verbName).join(", ")}\n`;
+  if (
+    actionSpecs(d).some((a) => a.verb === Verb.Source && a.appendOnly === true)
+  ) {
+    s += "source history: append-only\n";
+  }
   for (const arg of d.inputs) {
     const opt = arg.required ? "" : " (optional)";
     s += `  input ${arg.name} [${arg.source}]${opt}: ${arg.summary}\n`;
@@ -955,6 +975,9 @@ function descriptionTurtle(d: DescriptionModel): string {
     }
     for (const failure of action.failures ?? []) {
       actionPreds.push(`ik:mayFail ${failureClassTerm(failure)}`);
+    }
+    if (action.verb === Verb.Source && action.appendOnly === true) {
+      actionPreds.push("ik:sourceAppendOnly true");
     }
     if (action.existenceSensitive) {
       actionPreds.push("ik:existenceSensitive true");
@@ -1403,6 +1426,15 @@ export interface EndpointOptions {
   existenceSensitive?: boolean;
   /** Explicit resend guarantee; absent is unsafe regardless of verb. */
   resend?: Resend | null;
+  /**
+   * Declare that this Source keeps every fact it has exposed, unchanged, for
+   * the contract's lifetime, corrections being new facts: Meta states
+   * `ik:sourceAppendOnly true`. Only the endpoint (or the host binding it
+   * and its data) may assert this. Late or backdated facts stay possible,
+   * so it alone does not make a timestamp filter correct. False by default,
+   * which means not established.
+   */
+  appendOnly?: boolean;
 }
 
 /** A served single-verb Source endpoint: a handler plus its self-description. */
@@ -1421,6 +1453,8 @@ export class EndpointDef extends ServedDef {
   readonly existenceSensitive: boolean;
   /** The declared resend guarantee, if any. */
   readonly resend?: Resend | null;
+  /** Whether this Source declares append-only history. */
+  readonly appendOnly: boolean;
 
   /**
    * Prefer {@linkcode endpoint}, which takes the same values in reading
@@ -1443,6 +1477,7 @@ export class EndpointDef extends ServedDef {
       throw new Error(`${iri}: Source cannot declare resend unsafe`);
     }
     this.resend = options.resend;
+    this.appendOnly = options.appendOnly ?? false;
   }
 
   /**
@@ -1459,6 +1494,7 @@ export class EndpointDef extends ServedDef {
       outputs: [this.output],
       requires: this.requires,
       existenceSensitive: this.existenceSensitive,
+      ...(this.appendOnly ? { appendOnly: true } : {}),
       // Core keeps resend on explicit action contracts, never the flat form.
       actions: this.resend == null ? [] : [{
         verb: Verb.Source,
@@ -1468,6 +1504,7 @@ export class EndpointDef extends ServedDef {
         requires: this.requires,
         existenceSensitive: this.existenceSensitive,
         resend: this.resend,
+        ...(this.appendOnly ? { appendOnly: true } : {}),
       }],
     };
   }
@@ -1557,6 +1594,11 @@ export interface SourceOptions extends ActionOptions {
    * Sink or Delete to the same IRI goes through that kernel.
    */
   cacheable?: boolean;
+  /**
+   * Declare append-only history for this Source; see
+   * {@linkcode EndpointOptions.appendOnly}. False by default.
+   */
+  appendOnly?: boolean;
 }
 
 /** An explicit Exists answers yes/no; its output is always text/plain. */
@@ -1591,6 +1633,8 @@ interface ActionDef {
   readonly existenceSensitive: boolean;
   /** The declared resend guarantee, if any. */
   readonly resend?: Resend | null;
+  /** Append-only history; only ever true on a Source. */
+  readonly appendOnly: boolean;
   readonly cacheable: boolean;
   readonly handler: Handler | null;
   readonly exists: ExistsHandler | null;
@@ -1652,7 +1696,13 @@ export class Family extends ServedDef {
   source(options: SourceOptions, handler: Handler): this;
   source(a: SourceOptions | Handler, b?: Handler): this {
     const [options, handler] = typeof a === "function" ? [{}, a] : [a, b!];
-    return this.#declare(Verb.Source, options, handler, options.cacheable);
+    return this.#declare(
+      Verb.Source,
+      options,
+      handler,
+      options.cacheable,
+      options.appendOnly ?? false,
+    );
   }
 
   /** Declare the Sink verb; the body arrives as `content`. */
@@ -1705,6 +1755,7 @@ export class Family extends ServedDef {
     options: ActionOptions,
     handler: Handler | null,
     cacheable: boolean | undefined,
+    appendOnly = false,
   ): this {
     if (this.#actions.has(verb)) {
       throw new Error(`${this.iri}: ${verbName(verb)} is declared twice`);
@@ -1727,6 +1778,7 @@ export class Family extends ServedDef {
       requires: [...(options.requires ?? [])],
       existenceSensitive: options.existenceSensitive ?? false,
       resend: options.resend,
+      appendOnly,
       cacheable: cacheable ?? false,
       handler,
       exists: null,
@@ -1767,6 +1819,7 @@ export class Family extends ServedDef {
           requires: a.requires,
           existenceSensitive: a.existenceSensitive,
           resend: a.resend,
+          ...(a.appendOnly ? { appendOnly: true } : {}),
         };
       }),
     };

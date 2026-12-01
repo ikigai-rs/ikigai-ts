@@ -39,8 +39,8 @@ The published library (`src/`):
   offset (`form_pairs: decoded bytes are not UTF-8 at byte 2`).
 - **A plain-text description.** A served endpoint's Meta face, asked for as
   `text/plain` (`descriptionText` in `src/serve.ts`): its id and title, its
-  verbs, one line per input (`input name [source] (optional): summary`), and its
-  outputs.
+  verbs, `source history: append-only` when a Source declares it, one line per
+  input (`input name [source] (optional): summary`), and its outputs.
 - **One console line.** `serve` writes to stderr when it refuses a client that
   sent no version hello, naming both protocol versions and ending
   `Update the client.`
