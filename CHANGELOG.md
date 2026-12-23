@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — HTTP byte ranges (ledger #5227)
+
+- Add `@ikigai/ts/range` for parsing and normalizing Range, Content-Range and
+  If-Range fields and resolving byte ranges against a known length. Run the
+  shared ikigai-http range vectors on Deno, Node and Bun.
+
 ## Unreleased — append-only Source history (ledger #4596)
 
 - Sync the shared contract vectors verbatim with ikigai-core main (8046b30, core
