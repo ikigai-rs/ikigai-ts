@@ -54,6 +54,7 @@ const EXPECTED_EXPORTS: Record<string, string> = {
   "./serve": "./src/serve.ts",
   "./html": "./src/html.ts",
   "./auth": "./src/auth.ts",
+  "./range": "./src/range.ts",
 };
 
 Deno.test("JSR: the manifest carries the publish fields", () => {
@@ -74,7 +75,7 @@ Deno.test("JSR: the manifest carries the publish fields", () => {
   );
 });
 
-Deno.test("JSR: exports are exactly the six entrypoints", () => {
+Deno.test("JSR: exports are exactly the seven entrypoints", () => {
   assertEquals(manifest.name, "@ikigai/ts");
   assertEquals(manifest.exports, EXPECTED_EXPORTS);
 });

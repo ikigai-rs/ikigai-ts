@@ -24,16 +24,20 @@ The published library (`src/`):
   `no endpoint resolved for urn:x:y`); `AuthError` in `src/auth.ts`, a stable
   code and a fixed sentence that never holds the credential
   (`bearer-token-syntax: a bearer token must be a non-empty RFC 6750 b64token`);
-  URL-safe base64 refusals from `decode_url` use the same code
-  (`base64-invalid`) and a fixed sentence naming the URL-safe, unpadded profile
-  and the refused rule (symbol, length, padding or unused bits), without input
-  characters; and the protocol, decode and template errors (`ProtocolError`,
-  `DecodeError` in `src/postcard.ts`, `TemplateError` in `src/template.ts`);
-  `SocketPathRefused` in `src/socket_place.ts`, a sentence naming the refused
-  path, what is wrong with it (its owner's uid, its mode in octal, or what it is
-  instead of a socket) and what to do
-  (``Run `chmod 700 <dir>`, or remove it.``); `PercentDecodeError` in
-  `src/html.ts`, whose message is the Rust `PercentDecodeError`'s `Display`
+  `RangeParseError` in `src/range.ts`, a stable code and a fixed sentence that
+  never holds the field value
+  (`weak-validator: Use a strong entity tag
+  for If-Range.`); URL-safe base64
+  refusals from `decode_url` use the same code (`base64-invalid`) and a fixed
+  sentence naming the URL-safe, unpadded profile and the refused rule (symbol,
+  length, padding or unused bits), without input characters; and the protocol,
+  decode and template errors (`ProtocolError`, `DecodeError` in
+  `src/postcard.ts`, `TemplateError` in `src/template.ts`); `SocketPathRefused`
+  in `src/socket_place.ts`, a sentence naming the refused path, what is wrong
+  with it (its owner's uid, its mode in octal, or what it is instead of a
+  socket) and what to do (``Run `chmod 700 <dir>`, or remove it.``);
+  `PercentDecodeError` in `src/html.ts`, whose message is the Rust
+  `PercentDecodeError`'s `Display`
   (`percent_decode: malformed percent-escape at byte 2`). `FormPairsError` in
   the same module keeps Rust's form error message and the original input byte
   offset (`form_pairs: decoded bytes are not UTF-8 at byte 2`).
@@ -137,6 +141,21 @@ assistive technology. The results format follows
 | URL-safe refusal wording and input exclusion          | Pass    | Deno 2.9.8: `deno test -A tests/auth_test.ts`, 12 passed. Every shared URL-safe refusal runs; fixed messages cover symbol, length, padding and unused bits, and assertions exclude input from string and JSON errors. Checks wording and data exclusion only. |
 | Browser and assistive technology for base64url errors | Blocked | No browser or assistive-technology evaluation ran; these helpers return bytes or throw text errors.                                                                                                                                                           |
 
+### Range refusal check (2026-12-22)
+
+| Check                                        | Result  | Evidence                                                                                                                                                                                               |
+| -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Refusal wording and input exclusion          | Pass    | Deno 2.9.7: `deno test -A tests/range_test.ts` (84 passed) checks the exact weak-validator message and excludes the field value from serialized errors. This covers that refusal, not caller handling. |
+| Meaning independent of color                 | Pass    | Source review of `src/range.ts`: each refusal uses a plain-text code and recovery instruction without styling.                                                                                         |
+| Browser rendering, zoom, reflow and contrast | Blocked | No browser rendering session was run for these library errors.                                                                                                                                         |
+| Keyboard and focus behavior                  | Blocked | No interactive session was run.                                                                                                                                                                        |
+| Automated accessibility checker              | Blocked | No browser checker was run.                                                                                                                                                                            |
+| Screen reader                                | Blocked | No screen reader session was run.                                                                                                                                                                      |
+| Screen magnifier                             | Blocked | No magnifier session was run.                                                                                                                                                                          |
+| Speech input                                 | Blocked | No speech input session was run.                                                                                                                                                                       |
+| Switch access                                | Blocked | No switch access session was run.                                                                                                                                                                      |
+| Braille display                              | Blocked | No braille display session was run.                                                                                                                                                                    |
+
 ## Known limitations
 
 Found by reading the source on 2026-10-31 and confirmed on 2026-11-13 by source
@@ -174,6 +193,7 @@ sharing them. Anything security-sensitive goes through
 
 | Date       | Change                                                                                                                                    |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-22 | Recorded range refusal wording and accessibility checks.                                                                                  |
 | 2026-10-31 | First version.                                                                                                                            |
 | 2026-11-07 | Added Fresh page landmarks, input labels and polite live result regions, with regression tests.                                           |
 | 2026-11-13 | Recorded scoped Pass / Fail / Blocked results, baseline test evidence and unrun browser and assistive-technology checks.                  |

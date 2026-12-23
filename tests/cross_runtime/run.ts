@@ -22,7 +22,14 @@
 
 const HERE = new URL(".", import.meta.url).pathname;
 const TESTS = new URL("..", import.meta.url).pathname;
-const VECTORS = ["failure_class", "contract", "capability", "html", "auth"];
+const VECTORS = [
+  "failure_class",
+  "contract",
+  "capability",
+  "html",
+  "auth",
+  "range",
+];
 
 const flag = (name: string, fallback: string) =>
   Deno.args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ??

@@ -8,7 +8,8 @@
     "./client": "./src/client.ts",
     "./serve": "./src/serve.ts",
     "./html": "./src/html.ts",
-    "./auth": "./src/auth.ts"
+    "./auth": "./src/auth.ts",
+    "./range": "./src/range.ts"
   },
   "imports": {
     "zod": "npm:zod@^4.0",
@@ -33,16 +34,17 @@
       "tests/capability_vectors.json",
       "tests/html_vectors.json",
       "tests/auth_vectors.json",
+      "tests/range_vectors.json",
       "tests/fixed_vectors.json"
     ]
   },
   "tasks": {
     "fmt-check": "deno fmt --check",
     "lint": "deno lint",
-    "typecheck": "deno check src/mod.ts src/zod.ts examples/demo.ts examples/endpoints.ts examples/hono_app.ts examples/oak_app.ts examples/fresh_app.ts examples/tictactoe_store.ts examples/tictactoe_app.ts",
+    "typecheck": "deno check src/mod.ts src/range.ts src/zod.ts examples/demo.ts examples/endpoints.ts examples/hono_app.ts examples/oak_app.ts examples/fresh_app.ts examples/tictactoe_store.ts examples/tictactoe_app.ts",
     "doc-check": "deno check --doc-only src README.md",
-    "doc-lint": "deno doc --lint src/mod.ts src/wire.ts src/client.ts src/serve.ts src/html.ts src/auth.ts",
-    "doc-test": "deno test --doc src/wire.ts src/template.ts src/html.ts src/auth.ts",
+    "doc-lint": "deno doc --lint src/mod.ts src/wire.ts src/client.ts src/serve.ts src/html.ts src/auth.ts src/range.ts",
+    "doc-test": "deno test --doc src/wire.ts src/template.ts src/html.ts src/auth.ts src/range.ts",
     "publish-check": "deno publish --dry-run --allow-dirty",
     "test": "deno test -A",
     "cross-runtime": "deno run -A tests/cross_runtime/run.ts",

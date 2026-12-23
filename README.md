@@ -97,15 +97,30 @@ message never holds the credential. `tests/auth_test.ts` runs every case of
 `tests/vectors/auth_vectors.json` at ikigai-http commit 064e474 (0.7.2, ledger
 #3771).
 
+### HTTP byte ranges (`./range`)
+
+`@ikigai/ts/range` parses byte range requests and responses. `parseRange` and
+`parseContentRange` return structured values and a `canonical` header value.
+`parseIfRange` returns a strong entity tag or a normalized HTTP date.
+`resolveRange` takes one member of `parseRange(input).ranges` and a
+representation length and returns inclusive endpoints or `null` if
+unsatisfiable. Positions and lengths use `bigint` throughout. A refusal throws a
+`RangeParseError` with a stable `code`.
+
+`tests/range_test.ts` runs every case of `tests/range_vectors.json`, copied
+verbatim from ikigai-http's `tests/vectors/range_vectors.json` at commit
+`f3be1fbf85a37f3c7e5c0f6818f4c0f16d6ee1eb` (ledger #5227), SHA-256
+`94c2459c1c57df466004e6bcfab8ba0dabf761ea01048e11d6c142ef9ba3c155`.
+
 ### JSR: what is exported, and why `./zod` is not
 
-The published surface is exactly six entrypoints — `.` (`src/mod.ts`), `./wire`,
-`./client`, `./serve`, `./html` and `./auth`. **`./zod` is left out of `exports`
-for good** (decided in ledger #1350): its signatures name zod's own types, which
-`deno doc --lint` reports as `private-type-ref`, so it is not part of the
-published API and no `@ikigai/ts/zod` specifier will be offered. The file stays
-in the tree and is importable **by path** (`./src/zod.ts`), so the
-`zod → ArgSpec` rung below keeps working.
+The published surface is exactly seven entrypoints — `.` (`src/mod.ts`),
+`./wire`, `./client`, `./serve`, `./html`, `./auth` and `./range`. **`./zod` is
+left out of `exports` for good** (decided in ledger #1350): its signatures name
+zod's own types, which `deno doc --lint` reports as `private-type-ref`, so it is
+not part of the published API and no `@ikigai/ts/zod` specifier will be offered.
+The file stays in the tree and is importable **by path** (`./src/zod.ts`), so
+the `zod → ArgSpec` rung below keeps working.
 
 `deno publish --dry-run` (the `publish-check` task) is what keeps this honest:
 it walks the exports, fails on any TypeScript **slow type**, and refuses a
@@ -118,7 +133,7 @@ has no Workflows permission — "a worker must not edit CI", `worker/README.md`
 §3), so instead of a new workflow step the suite the existing `Test` step
 already runs invokes the two tasks. The commands still live in ONE place — the
 `tasks` of `deno.json` — and the suite also pins the manifest facts they read
-(the JSR fields, the exact six exports, `./zod` absent, a module doc on every
+(the JSR fields, the exact seven exports, `./zod` absent, a module doc on every
 entrypoint), each with a negative control that makes it fail.
 
 **The JSR score this package would get.** The dry run reports pass/fail, not a
@@ -604,11 +619,11 @@ await using k = await connect("/tmp/ikigai-501/p.sock", {
 ```
 
 `deno task cross-runtime` runs the shared vectors (`failure_class`, `contract`,
-`capability`, `html`, `auth`) and the adapter's socket checks under Deno, Node
-and Bun. `deno test -A` runs the Node and Bun rows for whichever of `node` and
-`bun` are on `PATH` (`tests/cross_runtime_test.ts`), and reports a missing one
-as absent instead of failing. `deno task cross-runtime --require` requires all
-three runtimes.
+`capability`, `html`, `auth`, `range`) and the adapter's socket checks under
+Deno, Node and Bun. `deno test -A` runs the Node and Bun rows for whichever of
+`node` and `bun` are on `PATH` (`tests/cross_runtime_test.ts`), and reports a
+missing one as absent instead of failing. `deno task cross-runtime --require`
+requires all three runtimes.
 
 The checked-in examples and README launch commands are Deno-only:
 
