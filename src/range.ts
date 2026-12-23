@@ -102,7 +102,7 @@ export interface ParsedRange {
  * Parse a Range request field, including multipart requests.
  *
  * ```ts
- * import { parseRange, resolveRange } from "./range.ts";
+ * import { parseRange, resolveRange } from "@ikigai/ts/range";
  * const { ranges } = parseRange("bytes=0-99, -10");
  * const tail = resolveRange(ranges[1], 250n);
  * if (tail?.[0] !== 240n || tail[1] !== 249n) throw new Error("wrong suffix");
@@ -121,11 +121,13 @@ export function parseRange(input: string): ParsedRange {
     } else {
       const first = decimal(start);
       const last = end ? decimal(end) : null;
-      if (last !== null && last < first) throw new RangeParseError("invalid");
       ranges.push({ first, last });
     }
   }
-  if (!ranges.length) throw new RangeParseError("invalid");
+  if (
+    !ranges.length ||
+    ranges.some((r) => "first" in r && r.last !== null && r.last < r.first)
+  ) throw new RangeParseError("invalid");
   const members = ranges.map((r) =>
     "suffix" in r ? `-${r.suffix}` : `${r.first}-${r.last ?? ""}`
   );
@@ -206,13 +208,20 @@ function httpDate(value: string): string {
     value = `${weekday}, ${day.replace(" ", "0")} ${month} ${year} ${time} GMT`;
   }
   const date = new Date(value);
-  if (!(date.getTime() >= 0) || date.toUTCString() !== value) {
+  if (
+    !(date.getTime() >= 0) || date.getUTCFullYear() > 9999 ||
+    date.toUTCString() !== value
+  ) {
     throw new RangeParseError("invalid");
   }
   return value;
 }
 
-/** Return a strong entity tag unchanged or an HTTP date in IMF-fixdate format. */
+/**
+ * Return a strong entity tag unchanged or an HTTP date in IMF-fixdate format.
+ * Before sending a date with Range, the caller must establish that it is a
+ * strong validator (RFC 9110 section 13.1.5).
+ */
 export function parseIfRange(input: string): string {
   const value = field(input);
   if (value.startsWith('W/"')) throw new RangeParseError("weak-validator");

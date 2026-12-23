@@ -111,9 +111,29 @@ Deno.test("range: structured byte positions retain full precision", () => {
   );
 });
 
+Deno.test("range: later parse errors take precedence over inverted intervals", () => {
+  for (
+    const [input, code] of [
+      ["bytes=9-1,0-18446744073709551616", "overflow"],
+      ["bytes=9-1," + "0-1,".repeat(129) + "0-1", "too-large"],
+      ["bytes=9-1", "invalid"],
+    ]
+  ) {
+    assertEquals(
+      assertThrows(() => parseRange(input), RangeParseError).code,
+      code,
+    );
+  }
+});
+
 Deno.test("range: If-Range requires an HTTP date with a matching weekday", () => {
+  assertEquals(
+    parseIfRange("Fri, 31 Dec 9999 23:59:59 GMT"),
+    "Fri, 31 Dec 9999 23:59:59 GMT",
+  );
   for (
     const input of [
+      "Sat, 01 Jan 10000 00:00:00 GMT",
       "1994-11-06",
       "Mon, 06 Nov 1994 08:49:37 GMT",
       "Thu, 31 Feb 2022 00:00:00 GMT",
