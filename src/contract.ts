@@ -345,6 +345,13 @@ function canonicalInput(input: ArgSpec): CanonicalInput {
  * every other contract keeps its v1 digest, so no existing IRI moves.
  */
 export function contractId(endpointId: string, spec: ActionSpecModel): string {
+  if (spec.sharing != null && spec.sharing !== "scope-set") {
+    throw new TypeError(
+      `unknown sharing level ${
+        JSON.stringify(spec.sharing)
+      }: expected "scope-set"`,
+    );
+  }
   if (usesV2(spec)) return contractIdV2(endpointId, spec);
   const h = new Canonical();
   h.str(CONTRACT_FORM);
@@ -370,7 +377,8 @@ export function contractId(endpointId: string, spec: ActionSpecModel): string {
 
 /** Whether a contract uses a construct only the v2 form carries (core's `uses_v2`). */
 function usesV2(spec: ActionSpecModel): boolean {
-  return appendOnly(spec) || spec.resend != null ||
+  return (spec.verb === Verb.Source && spec.sharing != null) ||
+    appendOnly(spec) || spec.resend != null ||
     spec.existenceSensitive === true ||
     spec.failures !== undefined ||
     (spec.groups?.length ?? 0) > 0 ||
@@ -379,7 +387,7 @@ function usesV2(spec: ActionSpecModel): boolean {
     spec.inputs.some((i) =>
       i.needs.length > 0 || i.list !== null || i.values.size > 0 ||
       i.examples.length > 0 || (i.enumerated && i.oneOf.length === 0) ||
-      i.readsBody || i.fixed !== null
+      i.readsBody || i.fixed !== null || i.requires.length > 0
     );
 }
 
@@ -492,6 +500,17 @@ function contractIdV2(endpointId: string, spec: ActionSpecModel): string {
   // is byte 7, only on a Source that declares it, so every other contract
   // keeps its IRI.
   if (appendOnly(spec)) h.u8(7);
+  if (spec.verb === Verb.Source && spec.sharing === "scope-set") {
+    h.u8(9);
+    h.u8(0);
+  }
+  const gated = spec.inputs.flatMap((i) =>
+    i.requires.map((scope) => `${i.name}\0${scope}`)
+  );
+  if (gated.length > 0) {
+    h.u8(8);
+    h.set(gated);
+  }
   return `b3:${h.digestHex()}`;
 }
 

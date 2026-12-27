@@ -170,6 +170,8 @@ export interface ArgSpecInput {
    * input, so it is never required (as core's `fixed_to`).
    */
   fixed?: string;
+  /** Describes input scopes in a contract. Served doors refuse non-empty lists. */
+  requires?: string[];
   /** Whether this input reads its value as a request body. */
   readsBody?: boolean;
 }
@@ -264,6 +266,8 @@ export class ArgSpec {
   readonly values: ReadonlyMap<string, ValueNote>;
   /** The value a named request fixes it to, or `null` when it is not fixed. */
   readonly fixed: string | null;
+  /** Describes input scopes in a contract. Served doors refuse non-empty lists. */
+  readonly requires: readonly string[];
   /** Whether this input declares body reading; undefined when absent. */
   readonly readsBody: boolean | undefined;
 
@@ -287,6 +291,7 @@ export class ArgSpec {
       this.list = spec.list;
       this.values = spec.values;
       this.fixed = spec.fixed;
+      this.requires = spec.requires;
       this.readsBody = spec.readsBody;
       return;
     }
@@ -309,6 +314,7 @@ export class ArgSpec {
     this.needs = [...(input.needs ?? [])];
     this.list = input.list ?? null;
     this.fixed = input.fixed ?? null;
+    this.requires = [...(input.requires ?? [])];
     this.readsBody = input.readsBody;
     const notes = input.values ?? {};
     this.values = new Map(
@@ -349,6 +355,7 @@ export class ArgSpec {
       out["values"] = values;
     }
     if (this.fixed !== null) out["fixed"] = this.fixed;
+    if (this.requires.length > 0) out["requires"] = [...this.requires];
     if (this.readsBody !== undefined) out["reads_body"] = this.readsBody;
     return out;
   }
@@ -539,6 +546,8 @@ export interface ActionSpecModel {
    * carries it: on any other verb it is ignored.
    */
   readonly appendOnly?: boolean;
+  /** Source answers may be shared among callers with the same scope set. */
+  readonly sharing?: "scope-set" | null;
 }
 
 /** `ikigai_core::Description`, the fields this peer emits. */
@@ -782,6 +791,7 @@ function descriptionJson(d: DescriptionModel): Record<string, unknown> {
       if (a.outputs.length > 0) action["outputs"] = [...a.outputs];
       if (a.requires.length > 0) action["requires"] = [...a.requires];
       Object.assign(action, constructsJson(a));
+      if (a.sharing != null) action["sharing"] = a.sharing;
       return action;
     });
   }
@@ -868,6 +878,9 @@ function descriptionTurtle(d: DescriptionModel): string {
     // Only on a named request's contract (ledger #2512), as core writes it.
     if (arg.fixed !== null) node += ` ;\n    ik:fixed ${lit(arg.fixed)}`;
     if (arg.readsBody) node += " ;\n    ik:readsBody true";
+    for (const scope of arg.requires) {
+      node += ` ;\n    ik:requires ${capTerm(scope)}`;
+    }
     for (const value of arg.values.keys()) {
       node += ` ;\n    ik:valueNote <${valueNodeIri(owner, arg.name, value)}>`;
     }
@@ -1068,6 +1081,19 @@ function bindingSpecs(
     );
   }
   return out;
+}
+
+function assertNoInputScopes(iri: string, inputs: readonly ArgSpec[]): void {
+  for (const input of inputs) {
+    if (input.requires.length > 0) {
+      throw new Error(
+        `${iri}: this peer does not enforce scope ${
+          input.requires[0]
+        } on input ${input.name}. ` +
+          "Declare it in the verb's requires or check caller.satisfies(scope) in the handler.",
+      );
+    }
+  }
 }
 
 /** Refuse an argument that shadows a template variable, at declaration. */
@@ -1468,6 +1494,7 @@ export class EndpointDef extends ServedDef {
     super(iri, options, handler.name || defaultId(iri));
     this.handler = handler;
     this.args = (options.args ?? []).map((a) => new ArgSpec(a));
+    assertNoInputScopes(iri, this.args);
     assertNoCollision(iri, "the endpoint", this.bindings, this.args);
     this.output = options.output ?? "text/plain;charset=utf-8";
     this.cacheable = options.cacheable ?? false;
@@ -1769,6 +1796,7 @@ export class Family extends ServedDef {
       );
     }
     const args = (options.args ?? []).map((x) => new ArgSpec(x));
+    assertNoInputScopes(this.iri, args);
     assertNoCollision(this.iri, `its ${verbName(verb)}`, this.bindings, args);
     this.#actions.set(verb, {
       verb,
@@ -1990,7 +2018,15 @@ export class Space {
     this.stripAlias = options.stripAlias ?? true;
     const declared: Route[] = [];
     const aliased: Route[] = [];
-    for (const d of endpoints) route(declared, d.template, d);
+    for (const d of endpoints) {
+      // Custom ServedDefs can supply inputs without going through a builder.
+      const description = d.description();
+      assertNoInputScopes(d.iri, description.inputs);
+      for (const action of description.actions) {
+        assertNoInputScopes(d.iri, action.inputs);
+      }
+      route(declared, d.template, d);
+    }
     for (const d of endpoints) {
       const alias = d.aliasTemplate;
       if (alias !== null) route(aliased, alias, d);

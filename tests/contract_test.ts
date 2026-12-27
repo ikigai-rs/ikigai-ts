@@ -613,3 +613,80 @@ Deno.test("append-only is Source-only and absent or false keeps the contract IRI
   assert(!plain.descriptionTurtle().includes("sourceAppendOnly"));
   assert(!plain.descriptionText().includes("append-only"));
 });
+
+const scopedAction: ActionSpecModel = {
+  verb: Verb.Source,
+  summary: "",
+  inputs: [
+    new ArgSpec({ name: "attach", required: false, requires: ["urn:cap:a"] }),
+  ],
+  outputs: [],
+  requires: [],
+};
+
+Deno.test("Source hashes sharing after append-only and before input scopes", () => {
+  // Independent literals from the byte layout of core's contract_id_v2.
+  const source: ActionSpecModel = { ...scopedAction, sharing: "scope-set" };
+  assertStrictEquals(
+    contractId("history", { ...source, appendOnly: true }),
+    "b3:237f27ea25bd6180b478c491433a6dca122f0e0b9c2d245e7bdf3d87e7a1726f",
+  );
+  assertStrictEquals(
+    contractId("history", source),
+    "b3:5320f7034d38a3ca9715e990c517cf8e4062bd7c50570d15a5ee05cddbb97d8f",
+  );
+});
+
+Deno.test("Sink with input scopes ignores sharing in v2", () => {
+  const sink = { ...scopedAction, verb: Verb.Sink };
+  assertStrictEquals(
+    contractId("history", { ...sink, sharing: "scope-set" }),
+    contractId("history", sink),
+  );
+});
+
+Deno.test("sharing validates levels and composes with input scopes", () => {
+  const base: ActionSpecModel = {
+    verb: Verb.Source,
+    summary: "",
+    inputs: [new ArgSpec({ name: "x", required: false, requires: ["a", "b"] })],
+    outputs: [],
+    requires: [],
+    appendOnly: true,
+    sharing: "scope-set",
+  };
+  assertNotEquals(
+    contractId("x", base),
+    contractId("x", { ...base, sharing: null }),
+  );
+  assertEquals(
+    contractId("x", base),
+    contractId("x", {
+      ...base,
+      inputs: [
+        new ArgSpec({ name: "x", required: false, requires: ["b", "a", "a"] }),
+      ],
+    }),
+  );
+  for (const verb of [Verb.Source, Verb.Sink]) {
+    assertThrows(
+      () =>
+        contractId("x", { ...base, verb, sharing: "unknown" as "scope-set" }),
+      TypeError,
+      'unknown sharing level "unknown": expected "scope-set"',
+    );
+  }
+});
+
+Deno.test("sharing survives the JSON description adapter", () => {
+  const json = {
+    id: "x",
+    title: "",
+    summary: "",
+    verbs: ["Source"],
+    inputs: [],
+    outputs: [],
+    actions: [{ verb: "Source", sharing: "scope-set" }],
+  };
+  assertEquals(new VectorDoor(json).descriptionJson(), json);
+});

@@ -1,6 +1,6 @@
 /**
  * Verbatim tests/vectors/range_vectors.json from ikigai-rs/ikigai-http
- * f3be1fbf85a37f3c7e5c0f6818f4c0f16d6ee1eb (ledger #5227).
+ * ea78fc9a5e17b4bbe22f8e8bf7dd1506b3083815 (version 2, ledger #5287).
  * Copy again to update. Keep LF and exclude from deno fmt.
  */
 import { assertEquals, assertThrows } from "@std/assert";
@@ -41,12 +41,13 @@ Deno.test("range vectors: upstream SHA-256 and sections", async () => {
   assertEquals(
     Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0"))
       .join(""),
-    "94c2459c1c57df466004e6bcfab8ba0dabf761ea01048e11d6c142ef9ba3c155",
+    "c5366c600bdd76899e4b7237534899037c9ec496c497ea7de76a176e6c377b6f",
   );
-  assertEquals(vectors.version, 1);
+  assertEquals(vectors.version, 2);
   assertEquals(Object.keys(vectors).sort(), [
     "content_range",
     "if_range",
+    "notes",
     "numeric_encoding",
     "range",
     "resolve",
