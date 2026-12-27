@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 — sharing and range vectors (ledger #5287)
+
+- Sync the shared contract and byte-range vectors, including Source scope-set
+  sharing and input capability scopes in contract identities.
+- Preserve earlier contract digests; the new byte-range cases need no parser
+  changes.
+
 ## Unreleased — HTTP byte ranges (ledger #5227)
 
 - Add `@ikigai/ts/range` for parsing and normalizing Range, Content-Range and

@@ -170,6 +170,8 @@ export interface ArgSpecInput {
    * input, so it is never required (as core's `fixed_to`).
    */
   fixed?: string;
+  /** Scopes declared for this input when given; this peer does not enforce them. */
+  requires?: string[];
   /** Whether this input reads its value as a request body. */
   readsBody?: boolean;
 }
@@ -264,6 +266,8 @@ export class ArgSpec {
   readonly values: ReadonlyMap<string, ValueNote>;
   /** The value a named request fixes it to, or `null` when it is not fixed. */
   readonly fixed: string | null;
+  /** Scopes declared for this input when given; this peer does not enforce them. */
+  readonly requires: readonly string[];
   /** Whether this input declares body reading; undefined when absent. */
   readonly readsBody: boolean | undefined;
 
@@ -287,6 +291,7 @@ export class ArgSpec {
       this.list = spec.list;
       this.values = spec.values;
       this.fixed = spec.fixed;
+      this.requires = spec.requires;
       this.readsBody = spec.readsBody;
       return;
     }
@@ -309,6 +314,7 @@ export class ArgSpec {
     this.needs = [...(input.needs ?? [])];
     this.list = input.list ?? null;
     this.fixed = input.fixed ?? null;
+    this.requires = [...(input.requires ?? [])];
     this.readsBody = input.readsBody;
     const notes = input.values ?? {};
     this.values = new Map(
@@ -349,6 +355,7 @@ export class ArgSpec {
       out["values"] = values;
     }
     if (this.fixed !== null) out["fixed"] = this.fixed;
+    if (this.requires.length > 0) out["requires"] = [...this.requires];
     if (this.readsBody !== undefined) out["reads_body"] = this.readsBody;
     return out;
   }
@@ -539,6 +546,8 @@ export interface ActionSpecModel {
    * carries it: on any other verb it is ignored.
    */
   readonly appendOnly?: boolean;
+  /** Source answers may be shared among callers with the same scope set. */
+  readonly sharing?: "scope-set" | null;
 }
 
 /** `ikigai_core::Description`, the fields this peer emits. */
@@ -782,6 +791,7 @@ function descriptionJson(d: DescriptionModel): Record<string, unknown> {
       if (a.outputs.length > 0) action["outputs"] = [...a.outputs];
       if (a.requires.length > 0) action["requires"] = [...a.requires];
       Object.assign(action, constructsJson(a));
+      if (a.sharing != null) action["sharing"] = a.sharing;
       return action;
     });
   }
@@ -868,6 +878,9 @@ function descriptionTurtle(d: DescriptionModel): string {
     // Only on a named request's contract (ledger #2512), as core writes it.
     if (arg.fixed !== null) node += ` ;\n    ik:fixed ${lit(arg.fixed)}`;
     if (arg.readsBody) node += " ;\n    ik:readsBody true";
+    for (const scope of arg.requires) {
+      node += ` ;\n    ik:requires ${capTerm(scope)}`;
+    }
     for (const value of arg.values.keys()) {
       node += ` ;\n    ik:valueNote <${valueNodeIri(owner, arg.name, value)}>`;
     }

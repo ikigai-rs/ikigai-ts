@@ -613,3 +613,46 @@ Deno.test("append-only is Source-only and absent or false keeps the contract IRI
   assert(!plain.descriptionTurtle().includes("sourceAppendOnly"));
   assert(!plain.descriptionText().includes("append-only"));
 });
+
+Deno.test("sharing validates levels and composes with input scopes", () => {
+  const base: ActionSpecModel = {
+    verb: Verb.Source,
+    summary: "",
+    inputs: [new ArgSpec({ name: "x", requires: ["a", "b"] })],
+    outputs: [],
+    requires: [],
+    appendOnly: true,
+    sharing: "scope-set",
+  };
+  assertNotEquals(
+    contractId("x", base),
+    contractId("x", { ...base, sharing: null }),
+  );
+  assertEquals(
+    contractId("x", base),
+    contractId("x", {
+      ...base,
+      inputs: [new ArgSpec({ name: "x", requires: ["b", "a", "a"] })],
+    }),
+  );
+  for (const verb of [Verb.Source, Verb.Sink]) {
+    assertThrows(
+      () =>
+        contractId("x", { ...base, verb, sharing: "unknown" as "scope-set" }),
+      TypeError,
+    );
+  }
+});
+
+Deno.test("sharing survives the JSON description adapter", () => {
+  const json = {
+    id: "x",
+    title: "",
+    summary: "",
+    verbs: ["Source"],
+    inputs: [],
+    outputs: [],
+    actions: [{ verb: "Source", sharing: "scope-set" }],
+  };
+  assertEquals(new VectorDoor(json).descriptionJson(), json);
+});

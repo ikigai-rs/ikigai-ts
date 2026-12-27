@@ -51,6 +51,7 @@ export function argSpec(json: Json): ArgSpec {
   if ("values" in json) {
     input.values = json["values"] as Record<string, ValueNoteInput>;
   }
+  if ("requires" in json) input.requires = json["requires"] as string[];
   if ("reads_body" in json) input.readsBody = json["reads_body"] as boolean;
   if ("fixed" in json) input.fixed = json["fixed"] as string;
   return new ArgSpec(input);
@@ -96,6 +97,9 @@ export function actionSpec(json: Json): ActionSpecModel {
     outputs: list<string>(json, "outputs"),
     requires: list<string>(json, "requires"),
     ...constructs(json),
+    ...(json["sharing"] == null
+      ? {}
+      : { sharing: json["sharing"] as "scope-set" }),
     ...(json["resend"] == null ? {} : { resend: json["resend"] as Resend }),
   };
 }
