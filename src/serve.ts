@@ -170,7 +170,7 @@ export interface ArgSpecInput {
    * input, so it is never required (as core's `fixed_to`).
    */
   fixed?: string;
-  /** Scopes declared for this input when given; this peer does not enforce them. */
+  /** Describes input scopes in a contract. Served doors refuse non-empty lists. */
   requires?: string[];
   /** Whether this input reads its value as a request body. */
   readsBody?: boolean;
@@ -266,7 +266,7 @@ export class ArgSpec {
   readonly values: ReadonlyMap<string, ValueNote>;
   /** The value a named request fixes it to, or `null` when it is not fixed. */
   readonly fixed: string | null;
-  /** Scopes declared for this input when given; this peer does not enforce them. */
+  /** Describes input scopes in a contract. Served doors refuse non-empty lists. */
   readonly requires: readonly string[];
   /** Whether this input declares body reading; undefined when absent. */
   readonly readsBody: boolean | undefined;
@@ -1083,6 +1083,19 @@ function bindingSpecs(
   return out;
 }
 
+function assertNoInputScopes(iri: string, inputs: readonly ArgSpec[]): void {
+  for (const input of inputs) {
+    if (input.requires.length > 0) {
+      throw new Error(
+        `${iri}: this peer does not enforce scope ${
+          input.requires[0]
+        } on input ${input.name}. ` +
+          "Declare it in the verb's requires or check caller.satisfies(scope) in the handler.",
+      );
+    }
+  }
+}
+
 /** Refuse an argument that shadows a template variable, at declaration. */
 function assertNoCollision(
   pattern: string,
@@ -1481,6 +1494,7 @@ export class EndpointDef extends ServedDef {
     super(iri, options, handler.name || defaultId(iri));
     this.handler = handler;
     this.args = (options.args ?? []).map((a) => new ArgSpec(a));
+    assertNoInputScopes(iri, this.args);
     assertNoCollision(iri, "the endpoint", this.bindings, this.args);
     this.output = options.output ?? "text/plain;charset=utf-8";
     this.cacheable = options.cacheable ?? false;
@@ -1782,6 +1796,7 @@ export class Family extends ServedDef {
       );
     }
     const args = (options.args ?? []).map((x) => new ArgSpec(x));
+    assertNoInputScopes(this.iri, args);
     assertNoCollision(this.iri, `its ${verbName(verb)}`, this.bindings, args);
     this.#actions.set(verb, {
       verb,
@@ -2003,7 +2018,15 @@ export class Space {
     this.stripAlias = options.stripAlias ?? true;
     const declared: Route[] = [];
     const aliased: Route[] = [];
-    for (const d of endpoints) route(declared, d.template, d);
+    for (const d of endpoints) {
+      // Custom ServedDefs can supply inputs without going through a builder.
+      const description = d.description();
+      assertNoInputScopes(d.iri, description.inputs);
+      for (const action of description.actions) {
+        assertNoInputScopes(d.iri, action.inputs);
+      }
+      route(declared, d.template, d);
+    }
     for (const d of endpoints) {
       const alias = d.aliasTemplate;
       if (alias !== null) route(aliased, alias, d);

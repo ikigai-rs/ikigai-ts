@@ -690,6 +690,9 @@ rules are core's:
 - Per verb: a verb's own `requires` (on a `family` verb) REPLACES the flat list
   for that verb; an undeclared Exists needs what Source needs; any other
   undeclared verb needs every scope the door declares; Meta is never floored.
+- An input's `requires` describes a contract. Served doors refuse non-empty
+  input scopes because this peer does not enforce them. Declare the scope in the
+  verb's `requires` or check `caller.satisfies(scope)` in the handler.
 - Coverage is `Capability.satisfies`: a plain scope must be held exactly (an
   exclusion such as `urn:cap:fs:read:-/secret` is never granted, and a
   `urn:cap:principal:<iri>` only as the capability's one principal); a scope

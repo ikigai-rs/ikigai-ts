@@ -346,7 +346,11 @@ function canonicalInput(input: ArgSpec): CanonicalInput {
  */
 export function contractId(endpointId: string, spec: ActionSpecModel): string {
   if (spec.sharing != null && spec.sharing !== "scope-set") {
-    throw new TypeError("Unknown sharing level");
+    throw new TypeError(
+      `unknown sharing level ${
+        JSON.stringify(spec.sharing)
+      }: expected "scope-set"`,
+    );
   }
   if (usesV2(spec)) return contractIdV2(endpointId, spec);
   const h = new Canonical();

@@ -18,7 +18,12 @@
  * a door that marks it answers a refused caller exactly as a miss.
  */
 
-import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import {
   CacheStatus,
   type Call,
@@ -330,6 +335,46 @@ function gatedSpace() {
   ], { stripAlias: false });
   return { space, entered };
 }
+
+const attach = {
+  name: "attach",
+  required: false,
+  requires: ["urn:cap:email:attach"],
+};
+
+function refusesInputScope(declare: () => unknown) {
+  assertThrows(
+    declare,
+    Error,
+    "urn:email: this peer does not enforce scope urn:cap:email:attach on input attach. " +
+      "Declare it in the verb's requires or check caller.satisfies(scope) in the handler.",
+  );
+}
+
+Deno.test("endpoint refuses an input scope", () => {
+  refusesInputScope(() => endpoint("urn:email", { args: [attach] }, () => ""));
+});
+
+Deno.test("family refuses an input scope on every verb", () => {
+  const options = { requires: ["urn:cap:email:send"], args: [attach] };
+  refusesInputScope(() => family("urn:email").sink(options, () => ""));
+  refusesInputScope(() => family("urn:email").source(options, () => ""));
+  refusesInputScope(() => family("urn:email").delete(options, () => ""));
+  refusesInputScope(() => family("urn:email").exists(options, () => true));
+});
+
+Deno.test("Space refuses flat and action input scopes on a custom door", () => {
+  const base = { id: "email", verbs: ["Sink"] };
+  for (
+    const description of [
+      { ...base, inputs: [attach] },
+      { ...base, actions: [{ verb: "Sink", inputs: [attach] }] },
+    ]
+  ) {
+    const door = new VectorDoor(description, "urn:email");
+    refusesInputScope(() => new Space([door]));
+  }
+});
 
 Deno.test("an under-capable issueAs is refused typed, before the handler runs", async () => {
   const { space, entered } = gatedSpace();

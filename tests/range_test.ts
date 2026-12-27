@@ -1,6 +1,6 @@
 /**
  * Verbatim tests/vectors/range_vectors.json from ikigai-rs/ikigai-http
- * ea78fc9a5e17b4bbe22f8e8bf7dd1506b3083815 (ledger #5227).
+ * ea78fc9a5e17b4bbe22f8e8bf7dd1506b3083815 (version 2, ledger #5287).
  * Copy again to update. Keep LF and exclude from deno fmt.
  */
 import { assertEquals, assertThrows } from "@std/assert";
