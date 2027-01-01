@@ -727,6 +727,28 @@ handlers keep working, and direct handler tests can pass `callerOf(capability)`.
   includes the capability fingerprint. As with any cacheable answer, the result
   should depend only on the capability, the arguments, and what the handler
   reads.
+- When a handler calls back into a host, issue each sub-request under the
+  caller's capability or a weaker one. A plain `connect()` uses the peer's own
+  authority, so the handler could become a confused deputy and read something
+  the caller cannot.
+
+Pass `caller` directly as the `capability` option to `connect`. This sends
+`IssueAs`, the TypeScript equivalent here of Rust's `Invocation::issue`. This
+example uses the host's default socket.
+
+```ts
+import { connect, endpoint } from "@ikigai/ts";
+
+const preview = endpoint("urn:ts:preview", {
+  args: [{ name: "path", required: true }],
+}, async ({ path }, _run, caller) => {
+  await using host = await connect(undefined, { capability: caller });
+  return (await host.source("urn:ts:docs", { path })).text;
+});
+```
+
+If the caller can read only `/home/notes`, the host refuses a preview of
+`/home/mail/a.txt` with `DeniedError` even when the peer can read it.
 
 ## Wire-protocol notes (for implementors)
 
