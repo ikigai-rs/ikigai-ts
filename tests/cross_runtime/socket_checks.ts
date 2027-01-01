@@ -331,6 +331,52 @@ export const CHECKS: Check[] = [
       }),
   },
   {
+    name:
+      "a preview sub-request uses the caller's grant even on a root connection",
+    fn: (server, client) =>
+      inTempDir(async (dir) => {
+        const hostSocket = `${dir}/host.sock`;
+        const peerSocket = `${dir}/peer.sock`;
+        const docs = docsDoor((path) => `contents of ${path}`, () => {});
+        const preview = endpoint("urn:ts:preview", {
+          args: [{ name: "path", required: true }],
+        }, async ({ path }, _run, caller) => {
+          await using host = await connect(hostSocket, {
+            capability: caller,
+            runtime: client,
+          });
+          return (await host.source("urn:ts:docs", { path })).text;
+        });
+
+        const path = "/home/mail/a.txt";
+        const contents = `contents of ${path}`;
+        await withServer(server, hostSocket, async () => {
+          await using root = await connect(hostSocket, { runtime: client });
+          assertEquals((await root.source(docs.iri, { path })).text, contents);
+
+          await withServer(server, peerSocket, async () => {
+            await using notes = await connect(peerSocket, {
+              runtime: client,
+              capability: Capability.scoped([DOCS_PREFIX + "/home/notes"]),
+            });
+            await assertRejects(
+              () => notes.source(preview.iri, { path }),
+              DeniedError,
+              `capability does not grant \`read\` on \`${path}\``,
+            );
+            await using mail = await connect(peerSocket, {
+              runtime: client,
+              capability: Capability.scoped([DOCS_PREFIX + "/home/mail"]),
+            });
+            assertEquals(
+              (await mail.source(preview.iri, { path })).text,
+              contents,
+            );
+          }, [preview]);
+        }, [docs]);
+      }),
+  },
+  {
     name: "the socket is 0600 in a fresh 0700 directory",
     fn: (server) =>
       inTempDir((dir) =>

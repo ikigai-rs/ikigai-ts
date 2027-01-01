@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — handler sub-requests (ledger #4398)
+
+- Document how to pass `caller` to `connect` so a handler reads only what its
+  caller can read. Test the host's refusal on Deno, Node and Bun.
+
 ## 0.2.2 — sharing and range vectors (ledger #5287)
 
 - Sync the shared contract and byte-range vectors, including Source scope-set
