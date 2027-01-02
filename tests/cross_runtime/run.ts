@@ -1,5 +1,5 @@
 /**
- * Run the shared vectors, and a socket smoke test through the Node adapter,
+ * Run shared vectors, the HTTP suite and the Node adapter socket checks
  * under Deno, Node and Bun (spike, ledger #3627).
  *
  * ```sh
@@ -15,7 +15,7 @@
  * is not on PATH is reported, not failed, unless `--require` is given (CI,
  * which installs all three); `--no-deno` skips the Deno rows, which
  * `deno test` already covers (`tests/cross_runtime_test.ts` passes it). Prints
- * one line per file and runtime and exits non-zero on any failure.
+ * declared HTTP departures and a summary per file and runtime and exits non-zero on any failure.
  *
  * @module
  */
@@ -29,6 +29,7 @@ const VECTORS = [
   "html",
   "auth",
   "range",
+  "http_conformance",
 ];
 
 const flag = (name: string, fallback: string) =>
@@ -79,6 +80,12 @@ async function bundle(dir: string, name: string, entry: string) {
   return out;
 }
 
+function printDepartures(text: string) {
+  for (const line of text.split("\n")) {
+    if (line.startsWith("Declared departure ")) console.log(line);
+  }
+}
+
 /** Under Deno the vectors run as themselves: `deno test` on the test file. */
 async function denoTest(name: string): Promise<Result | string> {
   const output = await new Deno.Command(Deno.execPath(), {
@@ -88,6 +95,7 @@ async function denoTest(name: string): Promise<Result | string> {
     stderr: "piped",
   }).output();
   const text = new TextDecoder().decode(output.stdout);
+  printDepartures(text);
   const m = text.match(/(\d+) passed \| (\d+) failed/);
   if (m === null) return `crashed (exit ${output.code})`;
   const failed = [...text.matchAll(/^(.+) \.\.\. FAILED/gm)].map((f) => f[1]);
@@ -102,6 +110,7 @@ async function run(cmd: string[], file: string): Promise<Result | string> {
     stderr: "piped",
   }).output();
   const text = new TextDecoder().decode(output.stdout);
+  printDepartures(text);
   const line = text.split("\n").find((l) => l.startsWith("CROSS_RUNTIME "));
   if (line === undefined) {
     const err = new TextDecoder().decode(output.stderr).trim().split("\n");

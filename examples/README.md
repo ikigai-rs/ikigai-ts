@@ -33,6 +33,18 @@ Every app serves the same surface:
 `endpoint()`-defined pure functions, `cacheable: true`, ArgSpecs declared.
 (`examples/demo.ts` is the separate two-endpoint mount demo from L0.)
 
+## Hono response formats
+
+Hono's `GET /hello/Ada` now returns 406 instead of 200 when you send
+`Accept: application/json`. To get the greeting, request `text/plain` or omit
+`Accept`. An empty or unreadable field counts as an omitted one.
+
+The separate [HTTP suite](../README.md#http-conformance-suite) mounts the
+in-memory resources in `hono_resources.ts` for tests only. Each write accepts at
+most 1 MiB (1,048,576 bytes). JSON documents and Merge Patch bodies may nest
+objects and arrays up to 64 levels, counting the outermost container. A 413 (too
+large) or 400 (too deep) leaves the previous value in place.
+
 ## Setup
 
 Nothing to install: the frameworks come from JSR/npm on first run (they are

@@ -32,7 +32,7 @@ import type {
  * per chunk and the socket paused until it is read, so a slow reader applies
  * backpressure the way a Deno read does.
  */
-class NodeConn implements RuntimeConn {
+export class NodeConn implements RuntimeConn {
   #socket: net.Socket;
   #chunks: Uint8Array[] = [];
   #ended = false;

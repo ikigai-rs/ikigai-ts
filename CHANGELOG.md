@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — HTTP conformance (ledger #4239)
+
+- Run the 47 shared HTTP cases and 100 concurrent write races against Hono on
+  Deno, Node and Bun. Pin nine departures for JSON Patch and SPARQL Update.
+- Negotiate Hono responses and support conditional reads with strong ETags.
+  Hono's `GET /hello/Ada` now returns 406 instead of 200 for
+  `Accept: application/json`. Omit the field or request `text/plain`.
+- Limit writes to the Hono test resources to 1 MiB and JSON nesting to 64
+  levels. Check write preconditions on the graph and race resources.
+
 ## 0.2.2 — sharing and range vectors (ledger #5287)
 
 - Sync the shared contract and byte-range vectors, including Source scope-set
