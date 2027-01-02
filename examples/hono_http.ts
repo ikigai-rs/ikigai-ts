@@ -2,16 +2,19 @@
 import { createHash } from "node:crypto";
 
 /** The most specific range sets a type's quality. Break ties by specificity,
- * then by the order the resource offers its representations. */
+ * then by the order the resource offers its representations. A field with no
+ * readable range (empty, commas only, or no type/subtype) counts as absent, as
+ * ikigai's shared negotiation rules say. */
 export function select(
   accept: string | null,
   offered: string[],
 ): string | undefined {
-  const ranges = (accept ?? "*/*").toLowerCase().split(",").map((item) => {
+  const ranges = (accept ?? "").toLowerCase().split(",").map((item) => {
     const [type, ...params] = item.split(";").map((s) => s.trim());
     const q = Number(params.find((p) => p.startsWith("q="))?.slice(2) ?? 1);
     return { type, q };
-  });
+  }).filter((range) => range.type.includes("/"));
+  if (ranges.length === 0) ranges.push({ type: "*/*", q: 1 });
   let best;
   let quality = 0;
   let specificity = -1;

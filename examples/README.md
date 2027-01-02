@@ -36,10 +36,8 @@ Every app serves the same surface:
 ## Hono response formats
 
 Hono's `GET /hello/Ada` now returns 406 instead of 200 when you send
-`Accept: application/json` or an empty `Accept` field. To get the greeting,
-request `text/plain` or omit `Accept`. An omitted field expresses no preference.
-An empty field lists no acceptable media types. Hono honors that list under
-[RFC 9110 sections 12.4 and 12.5.1](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.4).
+`Accept: application/json`. To get the greeting, request `text/plain` or omit
+`Accept`. An empty or unreadable field counts as an omitted one.
 
 The separate [HTTP suite](../README.md#http-conformance-suite) mounts the
 in-memory resources in `hono_resources.ts` for tests only. Each write accepts at

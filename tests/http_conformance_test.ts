@@ -289,14 +289,14 @@ Deno.test("Hono returns 413 before the last chunk arrives", () =>
     }
   }));
 
-Deno.test("Hono distinguishes missing Accept from empty or JSON-only Accept", () => {
-  for (const accept of [null, "", "application/json"]) {
+Deno.test("Hono reads an unreadable Accept as absent and refuses a JSON-only one", () => {
+  for (const accept of [null, "", ",", "garbage", "application/json"]) {
     const request = new Request("http://localhost/hello/Ada", {
       headers: accept === null ? {} : { Accept: accept },
     });
     assertEquals(
       readResponse(request, "text/plain", "Hello, Ada!").status,
-      accept === null ? 200 : 406,
+      accept === "application/json" ? 406 : 200,
     );
   }
 });
