@@ -619,11 +619,11 @@ await using k = await connect("/tmp/ikigai-501/p.sock", {
 ```
 
 `deno task cross-runtime` runs the shared vectors (`failure_class`, `contract`,
-`capability`, `html`, `auth`, `range`) and the adapter's socket checks under
-Deno, Node and Bun. `deno test -A` runs the Node and Bun rows for whichever of
-`node` and `bun` are on `PATH` (`tests/cross_runtime_test.ts`), and reports a
-missing one as absent instead of failing. `deno task cross-runtime --require`
-requires all three runtimes.
+`capability`, `html`, `auth`, `range`), HTTP suite and adapter socket checks
+under Deno, Node and Bun. `deno test -A` runs the Node and Bun rows for
+whichever of `node` and `bun` are on `PATH` (`tests/cross_runtime_test.ts`), and
+reports a missing one as absent instead of failing.
+`deno task cross-runtime --require` requires all three runtimes.
 
 The checked-in examples and README launch commands are Deno-only:
 
@@ -637,6 +637,38 @@ The checked-in examples and README launch commands are Deno-only:
 
 The library's shared vectors and socket checks run under Deno, Node and Bun;
 these example launchers have not been ported to Node or Bun.
+
+### HTTP conformance suite
+
+Run `deno test -A tests/http_conformance_test.ts` for Deno alone or
+`deno task cross-runtime --require` for Deno, Node and Bun. No Rust host is
+needed. Hono's Fetch handler works on all three runtimes, so the example can
+share negotiation and strong ETag handling with `examples/hono_app.ts` while
+keeping the seven in-memory test resources out of the normal launcher.
+
+The runner opens two loopback listeners, one with CORS closed and one allowing
+`https://app.example`. It replays 47 cases in order over fresh HTTP/1.1
+connections, reading through EOF even for HEAD. It then races two writes with
+the same expected value 100 times and reads back each winner.
+
+All three runtimes have the same nine departures in
+[`tests/deviations.json`](tests/deviations.json).
+
+- The JSON resource supports Merge Patch only. `json-options` and
+  `unknown-patch` advertise only that format. `failed-test`, `missing-path` and
+  `replace` return 415 for JSON Patch, so `after-replace` still reads `two`.
+- The graph supports full replacement only. `graph-options` omits Accept-Patch,
+  `insert` returns 415 for SPARQL Update and `after-insert` reads an empty
+  graph.
+
+Each run prints the departures and reasons. A new, changed or stale departure
+fails the run. Counters and strong ETag captures must always match.
+
+`tests/cases.json` is a verbatim copy of
+[ikigai-web's version 2 cases](https://github.com/ikigai-rs/ikigai-cli/blob/60b3c8f613062469eb8045f3a6cc6c01f70de6d2/crates/ikigai-web/tests/conformance/cases.json)
+at commit `60b3c8f613062469eb8045f3a6cc6c01f70de6d2`, SHA-256
+`dca4aa6fc720f1ddd5c4f96840a34728d564bb9aef4eae477cdb15fe41b5dbce`. Replace it
+from upstream when updating the suite and review the declarations.
 
 ## Security posture
 

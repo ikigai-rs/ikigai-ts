@@ -107,3 +107,20 @@ Deno.test("hono: a dead peer maps to 503", async () => {
     assert((await res.text()).includes("is the peer running?"));
   });
 });
+
+Deno.test("hono: negotiate the wire response and revalidate its ETag", async () => {
+  await withApp(createApp, async ({ app }) => {
+    const get = (headers: Record<string, string>) =>
+      app.request("/hello/Ada", { headers });
+    const refused = await get({ Accept: "image/png" });
+    assertStrictEquals(refused.status, 406);
+    assert((await refused.text()).includes("text/plain"));
+    const response = await get({ Accept: "text/*" });
+    const tag = response.headers.get("ETag");
+    assert(tag);
+    assertStrictEquals(await response.text(), "Hello, Ada!");
+    const cached = await get({ "If-None-Match": `W/${tag}` });
+    assertStrictEquals(cached.status, 304);
+    assertStrictEquals(await cached.text(), "");
+  });
+});

@@ -28,6 +28,7 @@ import {
   EndpointError,
   type Representation,
 } from "../src/mod.ts";
+import { readResponse } from "./hono_http.ts";
 import { httpStatus } from "./http_status.ts";
 
 export function socketPath(): string {
@@ -35,13 +36,15 @@ export function socketPath(): string {
 }
 
 /** A representation IS a response: bytes + media type + cache verdict. */
-function reply(rep: Representation): Response {
-  return new Response(rep.data, {
-    headers: {
-      "Content-Type": rep.mediaType,
+function reply(request: Request, rep: Representation): Response {
+  return readResponse(
+    request,
+    rep.mediaType,
+    rep.data,
+    new Headers({
       "X-Ikigai-Cache": rep.cacheStatusName,
-    },
-  });
+    }),
+  );
 }
 
 /**
@@ -70,13 +73,17 @@ export async function createApp(
   app.get(
     "/hello/:who",
     async (c) =>
-      reply(await kernel.source("urn:ts:hello", { who: c.req.param("who") })),
+      reply(
+        c.req.raw,
+        await kernel.source("urn:ts:hello", { who: c.req.param("who") }),
+      ),
   );
   app.get(
     "/upper",
     requiredText,
     async (c) =>
       reply(
+        c.req.raw,
         await kernel.source("urn:ts:upper", {
           text: c.req.valid("query").text,
         }),
@@ -87,6 +94,7 @@ export async function createApp(
     requiredText,
     async (c) =>
       reply(
+        c.req.raw,
         await kernel.source("urn:ts:reverse", {
           text: c.req.valid("query").text,
         }),
@@ -97,12 +105,16 @@ export async function createApp(
   // from the running space rather than hard-coded.
   app.get("/catalog", async (c) => {
     const entries = await kernel.entries();
-    return c.json(
-      entries.map((e) => ({
-        pattern: e.pattern,
-        endpoint: e.endpoint,
-        origin: e.origin,
-      })),
+    return readResponse(
+      c.req.raw,
+      "application/json",
+      JSON.stringify(
+        entries.map((e) => ({
+          pattern: e.pattern,
+          endpoint: e.endpoint,
+          origin: e.origin,
+        })),
+      ),
     );
   });
 

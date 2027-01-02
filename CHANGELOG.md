@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — HTTP conformance (ledger #4239)
+
+- Run the 47 shared HTTP cases and 100 concurrent write races against Hono on
+  Deno, Node and Bun. Pin nine departures for JSON Patch and SPARQL Update.
+- Negotiate Hono responses and support conditional reads with strong ETags.
+
 ## 0.2.2 — sharing and range vectors (ledger #5287)
 
 - Sync the shared contract and byte-range vectors, including Source scope-set

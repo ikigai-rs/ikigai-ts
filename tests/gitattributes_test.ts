@@ -21,6 +21,7 @@ const VECTORS = [
   "tests/capability_vectors.json",
   "tests/validation_vectors.json",
   "tests/range_vectors.json",
+  "tests/cases.json",
   "tests/ttt_template_cases.txt",
 ];
 
