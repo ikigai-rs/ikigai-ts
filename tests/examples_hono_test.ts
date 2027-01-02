@@ -112,9 +112,11 @@ Deno.test("hono: negotiate the wire response and revalidate its ETag", async () 
   await withApp(createApp, async ({ app }) => {
     const get = (headers: Record<string, string>) =>
       app.request("/hello/Ada", { headers });
-    const refused = await get({ Accept: "image/png" });
-    assertStrictEquals(refused.status, 406);
-    assert((await refused.text()).includes("text/plain"));
+    for (const Accept of ["image/png", "application/json", ""]) {
+      const refused = await get({ Accept });
+      assertStrictEquals(refused.status, 406);
+      assert((await refused.text()).includes("text/plain"));
+    }
     const response = await get({ Accept: "text/*" });
     const tag = response.headers.get("ETag");
     assert(tag);

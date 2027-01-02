@@ -71,6 +71,46 @@ function range(request: Request, headers: Headers) {
   }
 }
 
+const maxDepth = 64;
+
+// Count open containers before parsing. JSON.parse checks the syntax afterward.
+function tooDeep(body: string): boolean {
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quoted && ch === "\\") i++;
+    else if (ch === '"') quoted = !quoted;
+    else if (!quoted && (ch === "[" || ch === "{")) {
+      if (++depth > maxDepth) return true;
+    } else if (!quoted && (ch === "]" || ch === "}")) depth--;
+  }
+  return false;
+}
+
+/** Count bytes before decoding, even when the sender omits Content-Length. */
+async function readBody(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let remaining = 1024 * 1024;
+  let body = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return body + decoder.decode();
+      remaining -= value.byteLength;
+      if (remaining < 0) {
+        await reader.cancel();
+        return null;
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -151,7 +191,8 @@ function routes(app: Hono, cors: boolean) {
 
       // Read the body first. Each synchronous handler can compare and replace
       // its mutable state without yielding to a concurrent request.
-      const body = reading ? "" : await request.text();
+      const body = reading ? "" : await readBody(request);
+      if (body === null) return error(413, "Send a body of at most 1 MiB.");
       return invoke({
         request,
         headers,
@@ -204,15 +245,14 @@ export function resources() {
             "Use PUT to replace the text.",
           );
         }
-        if (!reading) {
-          if (query.get("expected") !== state) {
-            return error(
-              409,
-              "Read the current value before writing again.",
-            );
-          }
-          state = body;
+        if (reading) return readResponse(request, text, state, headers);
+        if (condition(request, entityTag(text, state))) {
+          return error(412, "Read the current version and retry.");
         }
+        if (query.get("expected") !== state) {
+          return error(409, "Read the current value before writing again.");
+        }
+        state = body;
         headers.set("Content-Type", text);
         return new Response(state, { headers });
       },
@@ -221,7 +261,11 @@ export function resources() {
       if (request.method === "PATCH") {
         return error(415, "Use PUT to replace the graph.");
       }
-      if (!reading) graph = body;
+      if (reading) return readResponse(request, triples, graph, headers);
+      if (condition(request, entityTag(triples, graph))) {
+        return error(412, "Read the current version and retry.");
+      }
+      graph = body;
       headers.set("Content-Type", triples);
       return new Response(graph, { headers });
     });
@@ -257,16 +301,21 @@ export function resources() {
           patch ? "Use JSON Merge Patch." : "Send application/json.",
         );
       }
+      if (tooDeep(body)) {
+        return error(400, `Limit JSON nesting to ${maxDepth} levels.`);
+      }
       let input;
       try {
         input = JSON.parse(body);
       } catch {
         return error(400, "Send valid JSON.");
       }
-      counts.writes++;
-      document = patch ? mergePatch(document, input) : input;
+      const next = patch ? mergePatch(document, input) : input;
       headers.set("Content-Type", json);
-      return new Response(JSON.stringify(document), { headers });
+      const response = new Response(JSON.stringify(next), { headers });
+      document = next;
+      counts.writes++;
+      return response;
     }, merge);
     return app;
   }

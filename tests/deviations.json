@@ -71,7 +71,7 @@
           "Accept-Patch": []
         }
       },
-      "reason": "The graph has no SPARQL Update handler to advertise."
+      "reason": "Allow still lists PATCH, but the graph refuses every PATCH with 415 and advertises no Accept-Patch type."
     },
     {
       "id": "insert",

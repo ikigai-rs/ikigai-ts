@@ -1,9 +1,12 @@
 /** Verbatim crates/ikigai-web/tests/conformance/cases.json from ikigai-rs/ikigai-cli
  * 60b3c8f613062469eb8045f3a6cc6c01f70de6d2. Copy again to update. */
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { createConnection } from "node:net";
+import { resources } from "../examples/hono_resources.ts";
+import { readResponse } from "../examples/hono_http.ts";
 import { withListeners } from "./http_adapter.ts";
 import { check, race, replay, suite } from "./http_runner.ts";
-import { parseResponse } from "./http_wire.ts";
+import { parseResponse, send } from "./http_wire.ts";
 
 const raw = await Deno.readTextFile(new URL("./cases.json", import.meta.url));
 const declarations = await Deno.readTextFile(
@@ -160,4 +163,168 @@ Deno.test("HTTP runner compares objects by value and repeated fields in wire ord
     Error,
     "strong ETag",
   );
+});
+
+for (const method of ["PUT", "PATCH"]) {
+  Deno.test(`Hono refuses deep JSON ${method} and preserves the document`, async () => {
+    const { app, counts } = resources();
+    const server = app(false);
+    const write = (body: string) =>
+      server.request("/test/json", {
+        method,
+        body,
+        headers: {
+          "Content-Type": method === "PUT"
+            ? "application/json"
+            : "application/merge-patch+json",
+        },
+      });
+    const nested = (depth: number) =>
+      method === "PUT"
+        ? "[".repeat(depth) + "0" + "]".repeat(depth)
+        : '{"a":'.repeat(depth) + "0" + "}".repeat(depth);
+    const before = await (await server.request("/test/json")).text();
+    for (const depth of [16000, 65]) {
+      const refused = await write(nested(depth));
+      const after = await server.request("/test/json");
+      assertEquals([refused.status, after.status], [400, 200]);
+      assert((await refused.text()).includes("64"));
+      assertEquals(await after.text(), before);
+      assertEquals(counts.writes, 0);
+    }
+    assertEquals((await write(nested(64))).status, 200);
+    assertEquals(
+      (await write(JSON.stringify({ value: '\\"' + "[{".repeat(64) }))).status,
+      200,
+    );
+  });
+}
+
+for (const name of ["graph", "race"]) {
+  Deno.test(`Hono checks both write preconditions on ${name}`, () =>
+    withListeners(async ({ port }) => {
+      const path = "/test/" + name;
+      const get = () => send(port, { method: "GET", path, headers: {} });
+      const put = (headers: Record<string, string>) =>
+        send(port, {
+          method: "PUT",
+          path: path + "?expected=initial",
+          headers,
+          body: "updated",
+        });
+      const before = await get();
+      const tag = before.headers.get("etag")?.[0];
+      assertEquals((await put({ "If-Match": '"stale"' })).status, 412);
+      assert(tag && tag.startsWith('"'));
+      assertEquals((await put({ "If-None-Match": "W/" + tag })).status, 412);
+      assertEquals((await get()).body, before.body);
+      assertEquals((await put({ "If-Match": tag })).status, 200);
+      const after = await get();
+      assertEquals(after.body, "updated");
+      assert(after.headers.get("etag")?.[0] !== tag);
+    }));
+}
+
+Deno.test("Hono limits HTTP writes to 1 MiB before UTF-8 decoding", () =>
+  withListeners(async ({ port }) => {
+    const put = (body: string) =>
+      send(port, { method: "PUT", path: "/test/graph", headers: {}, body });
+    const limit = "é".repeat(512 * 1024);
+    assertEquals((await put(limit)).status, 200);
+    const over = await put(limit + "a");
+    assertEquals(over.status, 413);
+    assert(over.body.includes("1 MiB"));
+    assertEquals(
+      (await send(port, { method: "GET", path: "/test/graph", headers: {} }))
+        .body.length,
+      limit.length,
+    );
+  }));
+
+Deno.test("Hono stops reading an oversized stream without Content-Length", async () => {
+  let pulls = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (++pulls === 4) controller.close();
+      else controller.enqueue(new Uint8Array(600000));
+    },
+  }, { highWaterMark: 0 });
+  const init = { method: "POST", body, duplex: "half" };
+  const { app, counts } = resources();
+  const response = await app(false).request("/test/send", init);
+  assertEquals(response.status, 413);
+  assertEquals(pulls, 2);
+  assertEquals(counts.calls, 0);
+});
+
+Deno.test("Hono returns 413 before the last chunk arrives", () =>
+  withListeners(async ({ port }) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    const timeout = setTimeout(
+      () => socket.destroy(new Error("Still waiting for the last chunk")),
+      10000,
+    );
+    try {
+      // Leave off the terminating zero-length chunk. A buffering adapter
+      // would wait for EOF instead of handing the bytes to the handler.
+      socket.write([
+        "PUT /test/graph HTTP/1.1",
+        "Host: localhost",
+        "Connection: close",
+        "Transfer-Encoding: chunked",
+        "",
+        "100001",
+        "x".repeat(1048577),
+        "",
+      ].join("\r\n"));
+      let response = "";
+      for await (const chunk of socket) {
+        response += chunk.toString();
+        if (response.includes("\r\n")) break;
+      }
+      assert(response.startsWith("HTTP/1.1 413 "));
+    } finally {
+      clearTimeout(timeout);
+      socket.destroy();
+    }
+  }));
+
+Deno.test("Hono distinguishes missing Accept from empty or JSON-only Accept", () => {
+  for (const accept of [null, "", "application/json"]) {
+    const request = new Request("http://localhost/hello/Ada", {
+      headers: accept === null ? {} : { Accept: accept },
+    });
+    assertEquals(
+      readResponse(request, "text/plain", "Hello, Ada!").status,
+      accept === null ? 200 : 406,
+    );
+  }
+});
+
+Deno.test("HTTP runner trims header names before comparison", () => {
+  assertEquals(
+    parseResponse("HTTP/1.1 200 OK\r\n X-Test \t: one\r\n\r\n").headers.get(
+      "x-test",
+    ),
+    ["one"],
+  );
+});
+
+Deno.test("HTTP runner refuses duplicate JSON members even with escaped names", () => {
+  const file = JSON.stringify({ version: 2, cases: [testCase] });
+  const entry =
+    '{"id":"head","rule":"test","reason":"A string with } and :","behavior":{"status":404}}';
+  for (
+    const duplicate of [
+      entry.replace('"id"', '"id":"other","id"'),
+      entry.replace('"status"', '"status":200,"st\\u0061tus"'),
+      entry.replace('"status":404', '"headers":{"Allow":[],"Allow":["GET"]}'),
+    ]
+  ) {
+    assertThrows(
+      () => suite(file, '{"version":2,"deviations":[' + duplicate + "]}"),
+      Error,
+      "Duplicate",
+    );
+  }
 });

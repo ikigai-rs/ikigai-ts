@@ -10,14 +10,20 @@ async function listen(app: Hono) {
       for (const [key, value] of Object.entries(req.headers)) {
         if (value !== undefined) headers.set(key, String(value));
       }
-      let body = "";
-      req.setEncoding("utf8");
-      for await (const chunk of req) body += chunk;
-      const response = await app.request(`http://127.0.0.1${req.url}`, {
-        method: req.method,
-        headers,
-        body: body || undefined,
-      });
+      // Pull only as Hono reads. Canceling an oversized request must leave
+      // the socket open long enough to return the 413 response.
+      const chunks = req[Symbol.asyncIterator]();
+      const body = req.method === "GET" || req.method === "HEAD"
+        ? undefined
+        : new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            const chunk = await chunks.next();
+            if (chunk.done) controller.close();
+            else controller.enqueue(chunk.value);
+          },
+        }, { highWaterMark: 0 });
+      const init = { method: req.method, headers, body, duplex: "half" };
+      const response = await app.request(`http://127.0.0.1${req.url}`, init);
       res.statusCode = response.status;
       response.headers.forEach((v, k) => res.setHeader(k, v));
       const data = new Uint8Array(await response.arrayBuffer());

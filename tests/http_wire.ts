@@ -19,7 +19,7 @@ export function parseResponse(raw: string) {
   for (const field of fields) {
     const colon = field.indexOf(":");
     if (colon < 1) throw new Error("Malformed HTTP header");
-    const key = field.slice(0, colon).toLowerCase();
+    const key = field.slice(0, colon).trim().toLowerCase();
     const values = headers.get(key) ?? [];
     values.push(field.slice(colon + 1).trim());
     headers.set(key, values);

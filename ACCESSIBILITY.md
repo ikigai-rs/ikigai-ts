@@ -60,6 +60,9 @@ The examples (`examples/`, not part of the published package):
 - `examples/fresh_app.ts` serves a page of forms and HTML fragments;
   `examples/hono_app.ts` and `examples/oak_app.ts` answer in plain text and
   JSON.
+- The Hono test resource at `/test/limited` in `examples/hono_resources.ts` can
+  also serve an HTML 429 page. It names the error and tells the reader to try
+  again in two seconds.
 
 Not this repository's: the game's own views (`view:game`, the board, the status
 region) and the stylesheets, which come from the ikigai tutorial's templates and
@@ -83,6 +86,9 @@ sends, which this package carries unchanged.
   the heading and content. Every form input has a visible `<label>` associated
   with its unique id; each result target has `aria-live="polite"` so updates can
   be announced without moving focus.
+- **The Hono 429 page** has `<html lang="en">`, a viewport meta, a descriptive
+  title and one `<main>` with an `<h1>` naming the status and a retry
+  instruction.
 - **No color is written** anywhere in the library or the console line.
 
 These are implementation rules, not evidence of accessibility. The results below
@@ -156,6 +162,15 @@ assistive technology. The results format follows
 | Switch access                                | Blocked | No switch access session was run.                                                                                                                                                                      |
 | Braille display                              | Blocked | No braille display session was run.                                                                                                                                                                    |
 
+### Hono quota page and write limits (2027-01-01)
+
+| Check                                                  | Result  | Evidence                                                                                                                                                                                                              |
+| ------------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTML language, title, main landmark and status heading | Pass    | Deno 2.9.10, `deno test -A tests/http_conformance_test.ts`, case `html-error` checks opening tags and the 429 heading prefix.                                                                                         |
+| Write refusal wording                                  | Pass    | The same suite checks that the 400 response names the 64-level limit and the 413 response names the 1 MiB limit.                                                                                                      |
+| Repeatable browser evaluation in CI                    | Blocked | CI does not render the page. On 2027-01-01, a local Chromium 156.0.8078.4 check found no overflow at 320 CSS pixels with normal and doubled text. axe-core 4.14.1 reported zero violations in both color preferences. |
+| Assistive technology                                   | Blocked | No assistive technology session ran for the Hono quota page.                                                                                                                                                          |
+
 ## Known limitations
 
 Found by reading the source on 2026-10-31 and confirmed on 2026-11-13 by source
@@ -193,6 +208,7 @@ sharing them. Anything security-sensitive goes through
 
 | Date       | Change                                                                                                                                    |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-01 | Added the Hono HTML 429 page and write refusal checks.                                                                                    |
 | 2026-12-22 | Recorded range refusal wording and accessibility checks.                                                                                  |
 | 2026-10-31 | First version.                                                                                                                            |
 | 2026-11-07 | Added Fresh page landmarks, input labels and polite live result regions, with regression tests.                                           |

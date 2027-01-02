@@ -47,6 +47,22 @@ function read(raw: string) {
   return file;
 }
 
+// JSON.parse validates syntax but keeps only the last value of a repeated
+// name. Scan the validated source for object boundaries and member strings.
+function rejectDuplicates(raw: string) {
+  const objects: Set<string>[] = [];
+  for (const [token] of raw.matchAll(/[{}]|"(?:[^"\\]|\\.)*"(?:\s*:)?/g)) {
+    if (token === "{") objects.push(new Set());
+    else if (token === "}") objects.pop();
+    else if (token.endsWith(":")) {
+      const key = JSON.parse(token.slice(0, -1));
+      const keys = objects[objects.length - 1];
+      if (keys.has(key)) throw new Error(`Duplicate member ${key}`);
+      keys.add(key);
+    }
+  }
+}
+
 function strings(value: unknown): boolean {
   return Array.isArray(value) && value.every((s) => typeof s === "string");
 }
@@ -68,6 +84,7 @@ function validateBehavior(b: Behavior) {
 export function suite(raw: string, deviations: string) {
   const data: { version: number; cases: Case[] } = read(raw);
   const file: { version: number; deviations: Declaration[] } = read(deviations);
+  rejectDuplicates(deviations);
   fields(data, ["version", "cases"]);
   fields(file, ["version", "deviations"]);
   if (
